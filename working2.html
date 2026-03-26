@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>濠鏡邊緣：澳門窮忙族生存記</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap');
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #0f172a;
+            color: #f1f5f9;
+        }
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .status-bar {
+            transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .neon-text {
+            text-shadow: 0 0 10px rgba(234, 179, 8, 0.5);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div id="game-container" class="max-w-2xl w-full glass-panel rounded-3xl p-8 shadow-2xl border border-slate-700">
+        <!-- Header & Stats -->
+        <div class="flex justify-between items-center mb-6 border-b border-slate-700 pb-4">
+            <div>
+                <h1 class="text-3xl font-black text-yellow-500 neon-text italic">濠鏡邊緣</h1>
+                <p class="text-xs text-slate-400">Macau: Life on the Edge</p>
+            </div>
+            <div id="day-counter" class="text-lg font-bold bg-slate-800 px-4 py-2 rounded-xl text-yellow-500 border border-yellow-500/30">
+                DAY 1
+            </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-6 mb-8">
+            <div class="bg-slate-800/50 p-3 rounded-2xl text-center border border-slate-700">
+                <p class="text-[10px] uppercase tracking-widest text-slate-500 mb-1">存款 (MOP)</p>
+                <p id="stat-money" class="text-2xl font-black text-green-400">800</p>
+            </div>
+            <div class="bg-slate-800/50 p-3 rounded-2xl border border-slate-700">
+                <p class="text-[10px] uppercase tracking-widest text-slate-500 mb-1 text-center">體力</p>
+                <div class="w-full bg-slate-900 h-3 rounded-full mt-2 overflow-hidden">
+                    <div id="bar-energy" class="status-bar bg-gradient-to-r from-red-600 to-orange-500 h-full" style="width: 100%"></div>
+                </div>
+            </div>
+            <div class="bg-slate-800/50 p-3 rounded-2xl border border-slate-700">
+                <p class="text-[10px] uppercase tracking-widest text-slate-500 mb-1 text-center">壓力</p>
+                <div class="w-full bg-slate-900 h-3 rounded-full mt-2 overflow-hidden">
+                    <div id="bar-stress" class="status-bar bg-gradient-to-r from-blue-500 to-purple-600 h-full" style="width: 20%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Narrative Section -->
+        <div id="narrative-box" class="mb-8 min-h-[160px] bg-slate-900/40 p-5 rounded-2xl border border-slate-800 shadow-inner">
+            <p id="narrative-text" class="text-lg leading-relaxed font-medium text-slate-200">
+                清晨的祐漢，空氣中彌漫著潮濕的味道。鄰居推著裝滿奶粉的推車正準備去關閘「走水」。你摸摸發痛的腰，今天必須出門找生計。
+            </p>
+        </div>
+
+        <!-- Choices -->
+        <div id="choices-container" class="grid grid-cols-1 gap-3">
+            <!-- Buttons injected by JS -->
+        </div>
+
+        <!-- Log -->
+        <div id="game-log" class="mt-8 text-xs text-slate-500 h-28 overflow-y-auto border-t border-slate-800 pt-4 space-y-1">
+            <p class="text-yellow-500/70 font-bold italic">系統：存活 7 天並在第 8 天籌齊 3,000 元房租。</p>
+        </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="modal" class="fixed inset-0 bg-slate-950/90 hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-slate-900 p-8 rounded-3xl max-w-md w-full text-center border border-slate-700 shadow-2xl">
+            <h2 id="modal-title" class="text-4xl font-black mb-4 text-red-500 uppercase italic">結局</h2>
+            <p id="modal-desc" class="text-slate-300 mb-8 text-lg leading-relaxed"></p>
+            <button onclick="location.reload()" class="w-full bg-yellow-500 hover:bg-yellow-400 text-slate-950 font-black py-4 rounded-2xl transition duration-300 uppercase tracking-widest">
+                重新挑戰
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const state = {
+            day: 1,
+            money: 800,
+            energy: 100,
+            stress: 20,
+            gameOver: false,
+            rentTarget: 3000 // 房租目標調整為 3000
+        };
+
+        const scenarios = {
+            start: {
+                text: "早上 8 點，你在三盞燈吃了一碗最便宜的粉，思考今天的去向：",
+                choices: [
+                    { text: "去賭場後勤搬運物資 (體力-40, 金錢+550)", next: "work_logistics" },
+                    { text: "在關閘幫水貨客分貨 (體力-20, 金錢+300, 壓力+15)", next: "work_smuggle" },
+                    { text: "去路環地盤做散工 (體力-60, 金錢+800, 壓力+10)", next: "work_construction" },
+                    { text: "到大三巴附近發傳單 (體力-25, 金錢+350)", next: "work_flier" }
+                ]
+            },
+            work_logistics: {
+                text: "你在酒店地庫推著重物，看著樓上那些贏錢後打賞幾百塊小費的豪客。下班時，主管問你要不要留下來加班？",
+                choices: [
+                    { text: "咬牙加班 (體力-20, 金錢+250)", next: "evening" },
+                    { text: "算了，身體要緊", next: "evening" }
+                ]
+            },
+            work_smuggle: {
+                text: "你在窄巷裡快速分裝巧克力和紅酒，眼神躲避著巡警。今天抓得很嚴，你差點被罰款。",
+                choices: [
+                    { text: "趕快領錢離開", next: "evening" }
+                ]
+            },
+            work_construction: {
+                text: "路環的海風很鹹，鋼筋被曬得發燙。你覺得中暑了，但為了高日薪你堅持了下來。",
+                choices: [
+                    { text: "去藥房買支涼茶喝 (金錢-15, 體力+5)", next: "evening" },
+                    { text: "硬撐著回家", next: "evening" }
+                ]
+            },
+            work_flier: {
+                text: "太陽很猛，遊客們紛紛避開你。你站在手信街口，看著大家吃著杏仁餅，肚子咕咕叫。",
+                choices: [
+                    { text: "去吃碗牛雜犒勞自己 (金錢-55, 體力+20, 壓力-15)", next: "evening" },
+                    { text: "忍著，回宿舍吃泡麵 (金錢-10, 體力+5)", next: "evening" }
+                ]
+            },
+            evening: {
+                text: "晚上的澳門是另一個世界。金沙的燈光照亮了半邊天。你站在巴士站等車，但輕軌又故障了，巴士擠不上去。",
+                choices: [
+                    { text: "多等半小時巴士 (體力-10)", next: "new_day" },
+                    { text: "走路回祐漢 (體力-25, 壓力+10)", next: "new_day" }
+                ]
+            },
+            event_typhoon: {
+                text: "⚠️ 八號風球掛起！全城停工停課。你無法出門賺錢，還要擔心宿舍滲水。",
+                choices: [
+                    { text: "躲在床上發愁 (體力+20, 金錢-100, 壓力+25)", next: "new_day" }
+                ]
+            },
+            event_police: {
+                text: "🚔 警方進行反罪惡行動！你在路口被查證件。因為你太憔悴，警察盤問了你很久。",
+                choices: [
+                    { text: "配合調查 (壓力+30, 體力-10)", next: "evening" }
+                ]
+            },
+            event_friend: {
+                text: "🍻 以前的同鄉在黑沙環找你聚餐，說有個「穩賺不賠」的投資機會。",
+                choices: [
+                    { text: "去聚聚 (金錢-200, 壓力-20)", next: "evening" },
+                    { text: "拒絕，我只想睡覺", next: "evening" }
+                ]
+            },
+            event_bonus: {
+                text: "✨ 幸運！你在路邊撿到一張沒兌換的 500 元老虎機彩票。",
+                choices: [
+                    { text: "這就是澳門夢！ (金錢+500)", next: "evening" }
+                ]
+            }
+        };
+
+        function updateUI() {
+            document.getElementById('day-counter').innerText = `DAY ${state.day}`;
+            document.getElementById('stat-money').innerText = Math.floor(state.money);
+            document.getElementById('bar-energy').style.width = `${state.energy}%`;
+            document.getElementById('bar-stress').style.width = `${state.stress}%`;
+
+            if (state.energy <= 0) endGame("體力透支", "你在亞馬喇前地的轉乘站暈倒了。沒有保險的你，被醫院的帳單徹底擊垮。");
+            if (state.stress >= 100) endGame("精神崩潰", "沈重的壓力讓你崩潰，你放棄了在澳門的一切，帶著僅剩的錢離開了。");
+            if (state.money < 0) endGame("負債累累", "你欠下了債務，再也無法在澳門生存下去。");
+        }
+
+        function log(msg) {
+            const logBox = document.getElementById('game-log');
+            const p = document.createElement('p');
+            p.innerHTML = `<span class="text-slate-400">[${state.day}日]</span> ${msg}`;
+            logBox.prepend(p);
+        }
+
+        function makeChoice(choice) {
+            if (state.gameOver) return;
+
+            const energyEffect = choice.text.match(/體力([-+]\d+)/);
+            const moneyEffect = choice.text.match(/金錢([-+]\d+)/);
+            const stressEffect = choice.text.match(/壓力([-+]\d+)/);
+
+            if (energyEffect) state.energy = Math.max(0, Math.min(100, state.energy + parseInt(energyEffect[1])));
+            if (moneyEffect) state.money += parseInt(moneyEffect[1]);
+            if (stressEffect) state.stress = Math.max(0, Math.min(100, state.stress + parseInt(stressEffect[1])));
+
+            log(choice.text.split('(')[0].trim());
+
+            if (choice.next === "new_day") {
+                nextDay();
+            } else {
+                renderScenario(scenarios[choice.next]);
+            }
+            updateUI();
+        }
+
+        function nextDay() {
+            state.day++;
+            state.energy = Math.min(100, state.energy + 25);
+            state.stress += 8;
+
+            if (state.day > 7) {
+                if (state.money >= state.rentTarget) {
+                    endGame("生存達成", `你成功籌齊了 ${state.rentTarget} 元房租。雖然口袋又空了，但至少下個月還有個棲身之所。`);
+                } else {
+                    endGame("流落街頭", `房租期限已到，你只有 ${state.money} 元，不足 ${state.rentTarget} 元。房東把你趕了出來。`);
+                }
+                return;
+            }
+
+            const roll = Math.random();
+            if (roll < 0.15) renderScenario(scenarios.event_typhoon);
+            else if (roll < 0.3) renderScenario(scenarios.event_police);
+            else if (roll < 0.45) renderScenario(scenarios.event_friend);
+            else if (roll < 0.5) renderScenario(scenarios.event_bonus);
+            else renderScenario(scenarios.start);
+        }
+
+        function renderScenario(scenario) {
+            const textEl = document.getElementById('narrative-text');
+            const choicesEl = document.getElementById('choices-container');
+            
+            textEl.innerHTML = scenario.text;
+            choicesEl.innerHTML = '';
+
+            scenario.choices.forEach(c => {
+                const btn = document.createElement('button');
+                btn.className = "group relative w-full text-left p-4 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-all duration-200 overflow-hidden";
+                btn.innerHTML = `
+                    <span class="relative z-10 font-bold text-slate-200">${c.text}</span>
+                    <div class="absolute inset-0 bg-yellow-500/10 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                `;
+                btn.onclick = () => makeChoice(c);
+                choicesEl.appendChild(btn);
+            });
+        }
+
+        function endGame(title, desc) {
+            state.gameOver = true;
+            document.getElementById('modal').classList.remove('hidden');
+            document.getElementById('modal-title').innerText = title;
+            document.getElementById('modal-desc').innerText = desc;
+        }
+
+        window.onload = () => {
+            renderScenario(scenarios.start);
+            updateUI();
+        };
+    </script>
+</body>
+</html>
